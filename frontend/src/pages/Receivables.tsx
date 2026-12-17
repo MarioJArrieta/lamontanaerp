@@ -45,7 +45,8 @@ export default function Receivables() {
   const [payAmount, setPayAmount] = useState('');
   const [saving, setSaving] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [historyData, setHistoryData] = useState<Sale[]>([]);
+  // collected_today: lo que entro hoy en esa venta (no el acumulado pagado).
+  const [historyData, setHistoryData] = useState<(Sale & { collected_today?: number | string })[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailSale, setDetailSale] = useState<Sale | null>(null);
@@ -524,7 +525,7 @@ export default function Receivables() {
                 <div>
                   <p className="text-sm text-muted-foreground">Total cobrado hoy</p>
                   <p className="text-2xl font-bold text-green-600">
-                    {formatMoney(historyData.reduce((sum, s) => sum + Number(s.paid_amount), 0))}
+                    {formatMoney(historyData.reduce((sum, s) => sum + Number(s.collected_today ?? s.paid_amount), 0))}
                   </p>
                 </div>
                 <div className="text-right text-sm text-muted-foreground">
@@ -536,8 +537,9 @@ export default function Receivables() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Cliente</TableHead>
-                      <TableHead>Total venta</TableHead>
-                      <TableHead>Cobrado</TableHead>
+                      <TableHead>Abonado hoy</TableHead>
+                      <TableHead>Total deuda</TableHead>
+                      <TableHead>Saldo</TableHead>
                       <TableHead>Estado</TableHead>
                       <TableHead>Medio</TableHead>
                       <TableHead className="text-right whitespace-nowrap">Detalle</TableHead>
@@ -547,8 +549,9 @@ export default function Receivables() {
                     {historyData.map(s => (
                       <TableRow key={s.id}>
                         <TableCell className="font-medium max-w-[120px] truncate" title={clientMap.get(s.client_id)?.name}>{clientMap.get(s.client_id)?.name || '-'}</TableCell>
+                        <TableCell className="font-semibold text-green-600">{formatMoney(s.collected_today ?? s.paid_amount)}</TableCell>
                         <TableCell>{formatMoney(s.total)}</TableCell>
-                        <TableCell className="font-semibold text-green-600">{formatMoney(s.paid_amount)}</TableCell>
+                        <TableCell className={Number(s.balance) > 0 ? 'text-destructive' : 'text-muted-foreground'}>{formatMoney(s.balance)}</TableCell>
                         <TableCell>
                           <Badge variant={s.status === 'paid' ? 'default' : 'outline'}>
                             {s.status === 'paid' ? 'Pagado' : 'Parcial'}

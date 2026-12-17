@@ -10,6 +10,7 @@ from app.domain.aggregates.production import Production
 from app.domain.aggregates.inventory import Inventory, InventoryMovement
 from app.domain.aggregates.sale import Sale
 from app.domain.aggregates.sale_item import SaleItem
+from app.domain.aggregates.sale_payment import SalePayment
 from app.domain.aggregates.receivable import Receivable
 from app.domain.aggregates.delivery import Delivery
 from app.domain.aggregates.payroll import Payroll, Advance
@@ -36,6 +37,7 @@ __all__ = [
     "InventoryMovement",
     "Sale",
     "SaleItem",
+    "SalePayment",
     "Receivable",
     "Delivery",
     "Payroll",
