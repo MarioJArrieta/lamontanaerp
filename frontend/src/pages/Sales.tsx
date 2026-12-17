@@ -77,6 +77,11 @@ const statusLabel: Record<string, string> = { pending: 'Pendiente', partial: 'Pa
 const statusVariant = (s: string) => s === 'paid' ? 'default' as const : s === 'partial' ? 'outline' as const : 'secondary' as const;
 const methodLabel: Record<string, string> = { cash: 'Efectivo', transfer: 'Transferencia', nequi: 'Nequi', daviplata: 'Daviplata' };
 
+// Los selects del modal Crear venta abren su lista fuera del modal (portal), sin el zoom 1.3 del
+// contenido: se agranda el texto y la lista toma el ancho de su nombre mas largo (sin cortarlo).
+const SALE_FORM_SELECT_POPUP =
+  'w-auto min-w-(--anchor-width) max-w-[min(90vw,40rem)] [&_[data-slot=select-item]]:py-1.5 [&_[data-slot=select-item]]:text-base';
+
 export default function Sales() {
   const [sales, setSales] = useState<Sale[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
@@ -764,18 +769,19 @@ export default function Sales() {
               <DialogTrigger>
                 <Button><Plus className="w-4 h-4 mr-2" />Nueva venta</Button>
               </DialogTrigger>
-              {/* 30% mas grande que el dialogo base (sm:max-w-lg = 512px -> 666px), con su contenido
-                  escalado igual via zoom; en movil queda del ancho de la pantalla, sin zoom. */}
-              <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[666px]">
+              {/* Mas ancho que el dialogo base (sm:max-w-lg = 512px) y con el contenido escalado 1.3 via
+                  zoom; en movil queda del ancho de la pantalla, sin zoom. */}
+              <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[860px]">
               <div className="flex flex-col gap-4 sm:[zoom:1.3]">
               <DialogHeader><DialogTitle>Crear venta</DialogTitle></DialogHeader>
               <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {/* Fila 1: fecha (angosta) y cliente; fila 2: repartidor y tipo de pago (angosto). */}
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
                   <div className="space-y-2">
                     <Label>Fecha</Label>
                     <Input type="date" value={form.date} onChange={e => setForm({...form, date: e.target.value})} required />
                   </div>
-                  <div className="space-y-2">
+                  <div className="space-y-2 sm:col-span-3">
                     <Label>Cliente</Label>
                     <div className="relative" ref={clientDropRef}>
                       <Input
@@ -801,11 +807,11 @@ export default function Sales() {
                       )}
                     </div>
                   </div>
-                  <div className="space-y-2">
+                  <div className="space-y-2 sm:col-span-3">
                     <Label>Repartidor</Label>
                     <Select value={form.delivery_employee_id || null} onValueChange={v => setForm({...form, delivery_employee_id: sv(v)})}>
                       <SelectTrigger><SelectValue placeholder="Seleccionar">{(v: string) => deliveryEmployees.find(e => e.id === v)?.name || 'Seleccionar'}</SelectValue></SelectTrigger>
-                      <SelectContent>
+                      <SelectContent className={SALE_FORM_SELECT_POPUP}>
                         {deliveryEmployees.map(e => <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>)}
                       </SelectContent>
                     </Select>
@@ -814,7 +820,7 @@ export default function Sales() {
                     <Label>Tipo de pago</Label>
                     <Select value={form.payment_type} onValueChange={v => setForm({...form, payment_type: sv(v), mark_paid: sv(v) === 'credit' ? false : form.mark_paid})}>
                       <SelectTrigger><SelectValue>{(v: string) => paymentLabel[v] || v}</SelectValue></SelectTrigger>
-                      <SelectContent>
+                      <SelectContent className={SALE_FORM_SELECT_POPUP}>
                         <SelectItem value="cash">Contado</SelectItem>
                         <SelectItem value="credit">Credito</SelectItem>
                       </SelectContent>
@@ -846,7 +852,7 @@ export default function Sales() {
                         <Label>Medio de pago</Label>
                         <Select value={form.payment_method} onValueChange={v => setForm({...form, payment_method: sv(v)})}>
                           <SelectTrigger><SelectValue>{(v: string) => methodLabel[v] || v}</SelectValue></SelectTrigger>
-                          <SelectContent>
+                          <SelectContent className={SALE_FORM_SELECT_POPUP}>
                             <SelectItem value="cash">Efectivo</SelectItem>
                             <SelectItem value="transfer">Transferencia</SelectItem>
                             <SelectItem value="nequi">Nequi</SelectItem>
@@ -869,10 +875,11 @@ export default function Sales() {
                     const subtotal = qty * price;
                     return (
                       <div key={idx} className="space-y-1">
-                        <div className="grid grid-cols-4 gap-2 items-end">
+                        {/* Producto se lleva el ancho: la lista es larga y los nombres no se leian. */}
+                        <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_7.5rem_auto] gap-2 items-end">
                           <Select value={item.product_id || null} onValueChange={v => updateItem(idx, 'product_id', sv(v))}>
-                            <SelectTrigger><SelectValue placeholder="Producto">{(v: string) => productMap.get(v)?.name || 'Producto'}</SelectValue></SelectTrigger>
-                            <SelectContent>
+                            <SelectTrigger title={item.product_id ? productMap.get(item.product_id)?.name : undefined}><SelectValue placeholder="Producto">{(v: string) => productMap.get(v)?.name || 'Producto'}</SelectValue></SelectTrigger>
+                            <SelectContent className={`${SALE_FORM_SELECT_POPUP} max-h-96`}>
                               {products.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
                             </SelectContent>
                           </Select>
