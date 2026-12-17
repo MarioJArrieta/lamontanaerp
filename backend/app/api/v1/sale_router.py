@@ -15,6 +15,7 @@ from app.api.v1.schemas import (
     SaleCreate,
     SaleDeleteConfirm,
     SaleMarkPaid,
+    CollectionTodayResponse,
     SaleResponse,
     SaleUpdate,
 )
@@ -49,7 +50,7 @@ async def list_sales(
     return await service.get_by_date_range(from_date, to_date, statuses)
 
 
-@router.get("/collections/today", response_model=list[SaleResponse])
+@router.get("/collections/today", response_model=list[CollectionTodayResponse])
 async def get_today_collections(
     db: Annotated[AsyncSession, Depends(get_db)],
     _: Annotated[User, Depends(get_current_user)],
@@ -58,7 +59,11 @@ async def get_today_collections(
     # "Hoy" en America/Bogota: el servidor corre en UTC, asi que despues de las
     # 7pm COT date.today() rueda al dia siguiente y el filtro de cobros deja
     # fuera los cobros reales de hoy.
-    return await service.get_collections_by_date(bogota_today())
+    collections = await service.get_collections_by_date(bogota_today())
+    return [
+        CollectionTodayResponse.model_validate(sale).model_copy(update={"collected_today": amount})
+        for sale, amount in collections
+    ]
 
 
 @router.get("/{sale_id}", response_model=SaleResponse)

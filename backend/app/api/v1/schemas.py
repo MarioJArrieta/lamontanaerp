@@ -411,6 +411,13 @@ class SaleResponse(BaseModel):
         self.dian_pdf_cached = bool(self.dian_pdf_path)
 
 
+class CollectionTodayResponse(SaleResponse):
+    """Venta cobrada hoy, con lo que entro hoy (collected_today) aparte del
+    acumulado pagado (paid_amount)."""
+
+    collected_today: Decimal = Decimal("0")
+
+
 class SaleUpdate(BaseModel):
     date: Optional[date] = None
     delivery_employee_id: uuid.UUID | None = None

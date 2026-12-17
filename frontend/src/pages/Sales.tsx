@@ -764,7 +764,10 @@ export default function Sales() {
               <DialogTrigger>
                 <Button><Plus className="w-4 h-4 mr-2" />Nueva venta</Button>
               </DialogTrigger>
-              <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+              {/* 30% mas grande que el dialogo base (sm:max-w-lg = 512px -> 666px), con su contenido
+                  escalado igual via zoom; en movil queda del ancho de la pantalla, sin zoom. */}
+              <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[666px]">
+              <div className="flex flex-col gap-4 sm:[zoom:1.3]">
               <DialogHeader><DialogTitle>Crear venta</DialogTitle></DialogHeader>
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -931,6 +934,7 @@ export default function Sales() {
                 </div>
                 <SubmitButton loading={saving} className="w-full">Crear venta</SubmitButton>
               </form>
+              </div>
             </DialogContent>
             </Dialog>
 

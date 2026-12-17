@@ -12,6 +12,7 @@ from app.domain.aggregates.loyalty_transaction import LoyaltyTransaction
 from app.domain.aggregates.receivable import Receivable
 from app.domain.aggregates.sale import Sale
 from app.domain.aggregates.sale_item import SaleItem
+from app.domain.aggregates.sale_payment import SalePayment
 from app.domain.aggregates.user import User
 from app.domain.enums import (
     DeliveryStatus,
@@ -53,8 +54,36 @@ class SaleService:
     ) -> list[Sale]:
         return await self.sale_repo.get_by_date_range(from_date, to_date, statuses)
 
-    async def get_collections_by_date(self, target_date: date) -> list[Sale]:
-        return await self.sale_repo.get_paid_on_date(target_date)
+    async def get_collections_by_date(
+        self, target_date: date
+    ) -> list[tuple[Sale, Decimal]]:
+        """Cobros del dia sobre ventas de dias anteriores, cada uno con lo que
+        entro ese dia (no el acumulado pagado de la venta).
+
+        Las ventas cobradas antes de que existiera sale_payments no tienen pagos
+        registrados: para esas se usa paid_amount, como antes."""
+        sales = await self.sale_repo.get_paid_on_date(target_date)
+        if not sales:
+            return []
+        rows = await self.session.execute(
+            select(SalePayment.sale_id, SalePayment.payment_date, SalePayment.amount)
+            .where(SalePayment.sale_id.in_([s.id for s in sales]))
+        )
+        today: dict[uuid.UUID, Decimal] = {}
+        with_payments: set[uuid.UUID] = set()
+        for sale_id, payment_date, amount in rows:
+            with_payments.add(sale_id)
+            if payment_date == target_date:
+                today[sale_id] = today.get(sale_id, Decimal("0")) + amount
+        result: list[tuple[Sale, Decimal]] = []
+        for sale in sales:
+            if sale.id in today:
+                result.append((sale, today[sale.id]))
+            elif sale.id not in with_payments:
+                result.append((sale, sale.paid_amount))
+            # Con pagos, pero ninguno hoy: se toco por otra cosa (p. ej. cambio
+            # de medio de pago), no es un cobro de hoy.
+        return result
 
     async def get_by_id(self, sale_id: uuid.UUID) -> Sale | None:
         return await self.sale_repo.get_by_id_with_items(sale_id)
@@ -200,6 +229,10 @@ class SaleService:
         if mark_paid and payment_method is not None:
             sale.paid_amount = sale.total
             sale.payment_method = payment_method
+            self.session.add(SalePayment(
+                sale_id=sale.id, amount=sale.total,
+                payment_method=payment_method, payment_date=bogota_today(),
+            ))
             sale.status = SaleStatus.PAID
             # La entrega queda completada al cobrar
             delivery.status = DeliveryStatus.DELIVERED
@@ -255,6 +288,9 @@ class SaleService:
         sale.paid_amount = Decimal("0")
         sale.payment_method = None
         sale.status = SaleStatus.PENDING
+        await self.session.execute(
+            sa_delete(SalePayment).where(SalePayment.sale_id == sale.id)
+        )
 
         if sale.payment_type == PaymentType.CREDIT:
             receivable = await self.receivable_repo.get_by_sale(sale.id)
@@ -279,6 +315,15 @@ class SaleService:
                 "Esta venta no tiene un pago registrado; no hay medio de pago que editar"
             )
         sale.payment_method = payment_method
+        # El medio de la venta es el del ultimo pago: se corrige ese.
+        last = (await self.session.execute(
+            select(SalePayment)
+            .where(SalePayment.sale_id == sale.id)
+            .order_by(SalePayment.created_at.desc())
+            .limit(1)
+        )).scalar_one_or_none()
+        if last:
+            last.payment_method = payment_method
         await self.session.flush()
         return sale
 
@@ -320,6 +365,7 @@ class SaleService:
         if pay_amount > balance:
             raise ValueError(f"El monto ({pay_amount}) supera el saldo pendiente ({balance})")
 
+        paid_before = sale.paid_amount
         sale.paid_amount += pay_amount
         sale.payment_method = payment_method
 
@@ -334,6 +380,12 @@ class SaleService:
         else:
             sale.status = SaleStatus.PARTIAL
 
+        # Lo que entro en este pago (incluye el ajuste de centavos de arriba).
+        collected = sale.paid_amount - paid_before
+        self.session.add(SalePayment(
+            sale_id=sale.id, amount=collected,
+            payment_method=payment_method, payment_date=bogota_today(),
+        ))
         await self.session.flush()
 
         if sale.status == SaleStatus.PAID:
@@ -351,7 +403,7 @@ class SaleService:
                     receivable.paid_date = bogota_today()
                     await self.session.flush()
 
-        return pay_amount
+        return collected
 
     async def bulk_mark_paid(
         self, sale_ids: list[uuid.UUID], payment_method: PaymentMethod,
@@ -430,6 +482,9 @@ class SaleService:
         )
         await self.session.execute(
             sa_delete(SaleItem).where(SaleItem.sale_id == sale_id)
+        )
+        await self.session.execute(
+            sa_delete(SalePayment).where(SalePayment.sale_id == sale_id)
         )
         await self.session.execute(
             sa_delete(Sale).where(Sale.id == sale_id)
